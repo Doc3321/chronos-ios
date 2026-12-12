@@ -86,7 +86,7 @@ struct CalendarScreen: View {
     private var title: String {
         switch mode {
         case .day: return Fmt.longDay(anchor)
-        case .week, .month: return anchor.formatted(.dateTime.month(.wide).year())
+        case .week, .month: return anchor.formatted(.dateTime.month(.abbreviated).year())
         }
     }
 
@@ -163,6 +163,7 @@ struct TimeGrid: View {
             }
         }
         .padding(.vertical, 6)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func allDayStrip(_ events: [CEvent]) -> some View {
