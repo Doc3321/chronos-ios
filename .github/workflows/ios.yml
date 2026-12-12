@@ -1,0 +1,126 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Sign and upload to TestFlight"
+        type: boolean
+        default: false
+
+# Only the owner's pushes and manual runs build. No pull_request trigger: secrets never reach forks.
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+# App Store Connect requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725). The macos-26 image has
+# only Xcode 26 (iOS 26.x SDK); Xcode 27 ships on the separate `xcode-27` runner label.
+env:
+  XCODE_VERSION: "27.1"
+  MIN_IOS_SDK: "27"
+
+jobs:
+  build:
+    name: Build + screenshots (simulator)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode (pinned) + SDK preflight
+        run: bash scripts/xcode-preflight.sh
+      - name: Generate project
+        run: brew install xcodegen >/dev/null && xcodegen generate
+      - name: Pick simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")];c.sort(key=lambda x:("Pro" not in x["name"],x["name"]));print(c[0]["udid"])')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"; xcrun simctl list devices | grep "$UDID"
+      - name: Build and run UI screenshots
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild test -project Chronos.xcodeproj -scheme Chronos -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath build/Tests.xcresult CODE_SIGNING_ALLOWED=NO CHRONOS_TEAM_ID= 2>&1 | tee build/xcodebuild.log | xcbeautify || true
+          grep -E "error:|\*\* TEST|\*\* BUILD" build/xcodebuild.log | tail -40
+          grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+      - name: Release archive (unsigned, never uploaded) + SDK check
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Chronos.xcodeproj -scheme Chronos -configuration Release -destination "generic/platform=iOS" \
+            -archivePath build/Check.xcarchive CODE_SIGNING_ALLOWED=NO CHRONOS_TEAM_ID= 2>&1 | tee build/archive.log | xcbeautify
+          bash scripts/check-archive-sdk.sh build/Check.xcarchive
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p build/shots
+          xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/shots >/dev/null 2>&1 || true
+          ls build/shots | head -50
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: |
+            build/shots
+            build/xcodebuild.log
+            build/archive.log
+          retention-days: 14
+
+  testflight:
+    name: Sign + upload to TestFlight
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      CHRONOS_HOST: ${{ secrets.CHRONOS_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode (pinned) + SDK preflight
+        run: bash scripts/xcode-preflight.sh
+      - name: App Store Connect key
+        run: |
+          [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$CHRONOS_HOST" ] || { echo "Missing secrets ASC_KEY_ID / ASC_ISSUER_ID / APPLE_TEAM_ID / ASC_KEY_P8 / CHRONOS_HOST"; exit 1; }
+          mkdir -p ~/private_keys && printf '%s' "${{ secrets.ASC_KEY_P8 }}" > ~/private_keys/AuthKey_${ASC_KEY_ID}.p8
+      - name: Snapshot development certificates
+        run: python3 scripts/asc-certs.py snapshot build-certs.json || true
+      - name: Generate project
+        run: brew install xcodegen >/dev/null && xcodegen generate
+      - name: Archive (signed, automatic signing via API key)
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Chronos.xcodeproj -scheme Chronos -configuration Release -destination "generic/platform=iOS" \
+            -archivePath build/Chronos.xcarchive -allowProvisioningUpdates \
+            -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CHRONOS_TEAM_ID="$APPLE_TEAM_ID" CHRONOS_HOST="$CHRONOS_HOST" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | xcbeautify
+      - name: Check the archived app's SDK
+        run: bash scripts/check-archive-sdk.sh build/Chronos.xcarchive
+      - name: Upload to TestFlight
+        run: |
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath build/Chronos.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/export \
+            -allowProvisioningUpdates -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | xcbeautify
+      - name: Revoke this run's development certificate
+        if: always()
+        run: python3 scripts/asc-certs.py cleanup build-certs.json || true
+      - name: Clean up key
+        if: always()
+        run: rm -rf ~/private_keys

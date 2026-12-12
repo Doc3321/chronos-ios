@@ -1,0 +1,101 @@
+# XcodeGen spec. CI generates the Xcode project (`xcodegen`) on a GitHub macOS runner; see .github/workflows/ios.yml.
+# The server host is never in source: it comes from the CHRONOS_HOST build setting (a CI secret).
+name: Chronos
+options:
+  bundleIdPrefix: com.doc3321
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  knownRegions: [en, he]
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: "$(CHRONOS_TEAM_ID)"
+    CHRONOS_HOST: ""
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+targets:
+  Chronos:
+    type: application
+    platform: iOS
+    sources: [Chronos, Shared]
+    dependencies:
+      - target: ChronosWidgets
+        embed: true
+    info:
+      path: Chronos/Info.plist
+      properties:
+        CFBundleDisplayName: Chronos
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, he]
+        CFBundleAllowMixedLocalizations: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        CFBundleURLTypes:
+          - CFBundleURLName: com.doc3321.chronos
+            CFBundleURLSchemes: [chronos]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        ChronosBaseURL: https://$(CHRONOS_HOST)
+    entitlements:
+      path: Chronos/Chronos.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.doc3321.chronos]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.chronos
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  ChronosWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+      - Chronos/Resources
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Chronos
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widgets/ChronosWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.doc3321.chronos]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.chronos.widgets
+        SKIP_INSTALL: YES
+  ChronosUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ChronosUITests]
+    dependencies:
+      - target: Chronos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.chronos.uitests
+        TEST_TARGET_NAME: Chronos
+schemes:
+  Chronos:
+    build:
+      targets:
+        Chronos: all
+        ChronosUITests: [test]
+    test:
+      targets: [ChronosUITests]
+    archive:
+      config: Release
