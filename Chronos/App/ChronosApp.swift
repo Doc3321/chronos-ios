@@ -52,7 +52,7 @@ struct RootView: View {
         }
         .onOpenURL { url in
             // chronos://new opens quick add; chronos://today etc. switch tabs (widget taps).
-            if url.host == "new" { quickAdd = true } else if let t = AppTab(rawValue: url.host ?? "") { tab = t }
+            if url.host == "new" { quickAdd = true } else if let t = AppTab(rawValue: url.host ?? ""), store.hasServerFeatures || (t != .inbox && t != .plan) { tab = t }
         }
     }
 
@@ -60,13 +60,17 @@ struct RootView: View {
         TabView(selection: $tab) {
             Tab("Today", systemImage: "sun.horizon", value: AppTab.today) { NavigationStack { TodayView(quickAdd: $quickAdd) } }
             Tab("Calendar", systemImage: "calendar", value: AppTab.calendar) { NavigationStack { CalendarScreen(quickAdd: $quickAdd) } }
-            Tab("Inbox", systemImage: "tray", value: AppTab.inbox) { NavigationStack { InboxView() } }
-                .badge(store.pending.count)
-            Tab("Plan", systemImage: "wand.and.stars", value: AppTab.plan) { NavigationStack { PlannerView() } }
+            // Proposals and the planner come from a Chronos server; on this iPhone they are not shown.
+            if store.hasServerFeatures {
+                Tab("Inbox", systemImage: "tray", value: AppTab.inbox) { NavigationStack { InboxView() } }
+                    .badge(store.pending.count)
+                Tab("Plan", systemImage: "wand.and.stars", value: AppTab.plan) { NavigationStack { PlannerView() } }
+            }
             Tab("More", systemImage: "ellipsis.circle", value: AppTab.more) { NavigationStack { MoreView() } }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(isPresented: $quickAdd) { QuickAddView() }
+        .onChange(of: store.mode) { _, _ in if !store.hasServerFeatures && (tab == .inbox || tab == .plan) { tab = .today } }
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 96) }
         .task { await store.refreshAll() }
         .task {

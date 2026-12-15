@@ -35,10 +35,11 @@ jobs:
         run: bash scripts/xcode-preflight.sh
       - name: Generate project
         run: brew install xcodegen >/dev/null && xcodegen generate
+      # The App Store's required 6.9" screenshots come from the largest iPhone (Pro Max, 1320x2868).
       - name: Pick simulator
         id: sim
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")];c.sort(key=lambda x:("Pro" not in x["name"],x["name"]));print(c[0]["udid"])')
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")];c.sort(key=lambda x:("Pro Max" not in x["name"],"Pro" not in x["name"],[-int(p) if p.isdigit() else 0 for p in x["name"].split()],x["name"]));print(c[0]["udid"])')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"; xcrun simctl list devices | grep "$UDID"
       - name: Build and run UI screenshots
         run: |
@@ -54,6 +55,14 @@ jobs:
           xcodebuild archive -project Chronos.xcodeproj -scheme Chronos -configuration Release -destination "generic/platform=iOS" \
             -archivePath build/Check.xcarchive CODE_SIGNING_ALLOWED=NO CHRONOS_TEAM_ID= 2>&1 | tee build/archive.log | xcbeautify
           bash scripts/check-archive-sdk.sh build/Check.xcarchive
+      - name: Privacy manifests are in the app and the widget
+        run: |
+          APP=build/Check.xcarchive/Products/Applications/Chronos.app
+          for f in "$APP/PrivacyInfo.xcprivacy" "$APP/PlugIns/ChronosWidgets.appex/PrivacyInfo.xcprivacy"; do
+            [ -f "$f" ] || { echo "::error::missing $f"; find build/Check.xcarchive -name '*.xcprivacy'; exit 1; }
+            plutil -lint "$f"
+          done
+          /usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$APP/Info.plist"
       - name: Export screenshots
         if: always()
         run: |

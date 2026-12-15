@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// Owner sign-in: the same username + password + "remember me" as the web (POST /ui-api/auth/login).
+/// Welcome: use Chronos on this iPhone (no account), explore it with sample data, or sign in to a Chronos server
+/// with the same username + password + "remember me" as the web (POST /ui-api/auth/login).
 struct LoginView: View {
     @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+    @State private var showSignIn = ProcessInfo.processInfo.environment["CHRONOS_SHOW_SIGNIN"] == "1"
     @State private var username = ""
     @State private var password = ""
     @State private var remember = true
@@ -24,6 +27,56 @@ struct LoginView: View {
                     Text("Your time, in one place.").font(.subheadline).foregroundStyle(Theme.ink3)
                 }
 
+                if showSignIn { signInForm } else { choices }
+
+                Button("Privacy policy") { openURL(Links.privacy) }
+                    .font(.footnote).foregroundStyle(Theme.ink3)
+                    .padding(.top, 4)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: 440)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .midnight()
+    }
+
+    private var choices: some View {
+        VStack(spacing: 14) {
+            choice(icon: "iphone", title: "Use on this iPhone", detail: "A full calendar stored on this device. No account needed.", id: "welcome.local", prominent: true) {
+                Task { await store.start(.local) }
+            }
+            choice(icon: "sparkles.rectangle.stack", title: "Explore with sample data", detail: "See everything Chronos does, with a demo week. Nothing is saved.", id: "welcome.sample") {
+                Task { await store.start(.sample) }
+            }
+            choice(icon: "server.rack", title: "Sign in to a Chronos server", detail: "For people who run their own Chronos hub with Google Calendar sync.", id: "welcome.signin") {
+                withAnimation { showSignIn = true }
+            }
+        }
+    }
+
+    private func choice(icon: String, title: LocalizedStringKey, detail: LocalizedStringKey, id: String, prominent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.title2).foregroundStyle(prominent ? Theme.accent : Theme.ink2).frame(width: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).foregroundStyle(Theme.ink1)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.ink3).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink4)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.bg2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(prominent ? Theme.accent.opacity(0.6) : Theme.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    private var signInForm: some View {
+        VStack(spacing: 28) {
                 VStack(spacing: 12) {
                     if showServer {
                         field(icon: "server.rack") {
@@ -81,13 +134,10 @@ struct LoginView: View {
                     Button("Use a different server") { showServer = true }
                         .font(.footnote).foregroundStyle(Theme.ink3)
                 }
-            }
-            .padding(.horizontal, 24)
-            .frame(maxWidth: 440)
-            .frame(maxWidth: .infinity)
+                Button("Back") { withAnimation { showSignIn = false } }
+                    .font(.footnote).foregroundStyle(Theme.ink3)
+                    .accessibilityIdentifier("login.back")
         }
-        .scrollDismissesKeyboard(.interactively)
-        .midnight()
     }
 
     private func field<Content: View>(icon: String, @ViewBuilder _ content: () -> Content) -> some View {

@@ -79,6 +79,16 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.chronos.widgets
         SKIP_INSTALL: YES
+  ChronosTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [ChronosTests]
+    dependencies:
+      - target: Chronos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.chronos.tests
+        GENERATE_INFOPLIST_FILE: YES
   ChronosUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -94,8 +104,9 @@ schemes:
     build:
       targets:
         Chronos: all
+        ChronosTests: [test]
         ChronosUITests: [test]
     test:
-      targets: [ChronosUITests]
+      targets: [ChronosTests, ChronosUITests]
     archive:
       config: Release

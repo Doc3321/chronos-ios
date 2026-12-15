@@ -199,3 +199,36 @@
 "due %@" = "עד %@";
 "expires %@" = "פג %@";
 "in %@" = "בעוד %@";
+
+/* Modes: on this iPhone, sample data, server. */
+"Use on this iPhone" = "שימוש באייפון הזה";
+"A full calendar stored on this device. No account needed." = "יומן מלא שנשמר במכשיר הזה. בלי חשבון.";
+"Explore with sample data" = "סיור עם נתוני דוגמה";
+"See everything Chronos does, with a demo week. Nothing is saved." = "כל מה ש-Chronos יודע לעשות, על שבוע לדוגמה. שום דבר לא נשמר.";
+"Sign in to a Chronos server" = "התחברות לשרת Chronos";
+"For people who run their own Chronos hub with Google Calendar sync." = "למי שמריץ שרת Chronos משלו עם סנכרון ל-Google Calendar.";
+"Privacy policy" = "מדיניות פרטיות";
+"Help & support" = "עזרה ותמיכה";
+"Back" = "חזרה";
+"Switch to a server or sample data" = "מעבר לשרת או לנתוני דוגמה";
+"Delete all data on this iPhone" = "מחיקת כל הנתונים באייפון הזה";
+"Exit sample data" = "יציאה מנתוני הדוגמה";
+"Your calendar is stored only on this iPhone. Deleting removes every event and calendar permanently." = "היומן שלך נשמר רק באייפון הזה. מחיקה מסירה את כל האירועים והיומנים לתמיד.";
+"Sample data is built into the app. Changes are not saved." = "נתוני הדוגמה מובנים באפליקציה. שינויים לא נשמרים.";
+"Leave? Your calendar stays on this iPhone." = "לצאת? היומן שלך נשאר באייפון הזה.";
+"Leave" = "יציאה";
+"Delete every event and calendar on this iPhone? This can't be undone." = "למחוק את כל האירועים והיומנים באייפון הזה? אי אפשר לבטל.";
+"Delete all data" = "מחיקת כל הנתונים";
+"Data" = "נתונים";
+"On this iPhone" = "באייפון הזה";
+"Sample data" = "נתוני דוגמה";
+"Edit the series" = "עריכת הסדרה";
+"Delete the series" = "מחיקת הסדרה";
+"Delete every occurrence of this event?" = "למחוק את כל המופעים של האירוע הזה?";
+"Personal" = "אישי";
+"Work" = "עבודה";
+"Family" = "משפחה";
+"Not available on this iPhone" = "לא זמין באייפון הזה";
+"Edit the whole series from its first event." = "עורכים את כל הסדרה מהאירוע הראשון שלה.";
+"Delete the whole series instead." = "אפשר למחוק את כל הסדרה.";
+"Couldn't save on this iPhone." = "לא הצלחנו לשמור באייפון הזה.";

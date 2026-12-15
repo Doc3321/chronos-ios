@@ -14,7 +14,11 @@ struct QuickAddView: View {
     @State private var message: String?
     @FocusState private var focused: Bool
 
-    private let examples = ["Dentist tomorrow 10:00", "פגישה עם דנה ביום שלישי ב-14:00", "Gym every Monday 7am", "Move my workouts to the morning"]
+    private var examples: [String] {
+        let base = ["Dentist tomorrow 10:00", "פגישה עם דנה ביום שלישי ב-14:00", "Gym every Monday 7am"]
+        // Rescheduling ("move my workouts…") needs a Chronos server; on this iPhone quick add creates events.
+        return store.hasServerFeatures ? base + ["Move my workouts to the morning"] : base + ["Yoga every Sunday 8am for 45 min"]
+    }
 
     var body: some View {
         NavigationStack {

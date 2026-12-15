@@ -104,7 +104,7 @@ extension Notification.Name {
 
 /// JSON over HTTPS to the web's /ui-api (the same endpoints the Midnight web app uses), authenticated with
 /// the owner's session cookie. Cookies are handled by hand so the token can live in the keychain.
-/// In demo mode every request is answered from built-in demo data, so screenshots never touch a server.
+/// On this iPhone and with sample data every request is answered in-process, so nothing touches a server.
 final class API: Sendable {
     static let shared = API()
     let session: URLSession
@@ -123,7 +123,8 @@ final class API: Sendable {
         c.httpCookieAcceptPolicy = .never
         c.timeoutIntervalForRequest = 30
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        if Config.demo { c.protocolClasses = [DemoURLProtocol.self] }
+        // On this iPhone / sample data / UI tests: answered in-process (OfflineURLProtocol decides per request).
+        c.protocolClasses = [OfflineURLProtocol.self]
         session = URLSession(configuration: c)
     }
 
