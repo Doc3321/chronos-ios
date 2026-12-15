@@ -3,36 +3,73 @@ import UIKit
 
 struct MoreView: View {
     @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
     @State private var confirmSignOut = false
+    @State private var confirmErase = false
 
     var body: some View {
         List {
             Section {
                 NavigationLink { BriefScreen() } label: { Label("Daily brief", systemImage: "text.badge.star") }
-                NavigationLink { InsightsView() } label: { Label("Insights", systemImage: "chart.bar.xaxis") }
-                    .accessibilityIdentifier("more.insights")
-                NavigationLink { BookingLinksView() } label: { Label("Booking links", systemImage: "link") }
-                    .accessibilityIdentifier("more.booking")
+                    .accessibilityIdentifier("more.brief")
+                if store.hasServerFeatures {
+                    NavigationLink { InsightsView() } label: { Label("Insights", systemImage: "chart.bar.xaxis") }
+                        .accessibilityIdentifier("more.insights")
+                    NavigationLink { BookingLinksView() } label: { Label("Booking links", systemImage: "link") }
+                        .accessibilityIdentifier("more.booking")
+                }
             }
             .listRowBackground(Theme.bg2)
             Section {
-                NavigationLink { SourcesView() } label: { Label("Sources & sync", systemImage: "arrow.triangle.2.circlepath") }
-                    .accessibilityIdentifier("more.sources")
-                NavigationLink { WebhooksView() } label: { Label("Connected apps", systemImage: "point.3.connected.trianglepath.dotted") }
+                if store.hasServerFeatures {
+                    NavigationLink { SourcesView() } label: { Label("Sources & sync", systemImage: "arrow.triangle.2.circlepath") }
+                        .accessibilityIdentifier("more.sources")
+                    NavigationLink { WebhooksView() } label: { Label("Connected apps", systemImage: "point.3.connected.trianglepath.dotted") }
+                } else {
+                    NavigationLink { SourcesView() } label: { Label("Calendars", systemImage: "calendar") }
+                        .accessibilityIdentifier("more.sources")
+                }
                 NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     .accessibilityIdentifier("more.settings")
             }
             .listRowBackground(Theme.bg2)
             Section {
-                Button(role: .destructive) { confirmSignOut = true } label: { Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right") }
-                    .accessibilityIdentifier("more.signout")
+                Button { openURL(Links.privacy) } label: { Label("Privacy policy", systemImage: "hand.raised") }
+                Button { openURL(Links.support) } label: { Label("Help & support", systemImage: "questionmark.circle") }
+            }
+            .listRowBackground(Theme.bg2)
+            Section {
+                switch store.mode {
+                case .local:
+                    Button { confirmSignOut = true } label: { Label("Switch to a server or sample data", systemImage: "arrow.left.arrow.right") }
+                        .accessibilityIdentifier("more.signout")
+                    Button(role: .destructive) { confirmErase = true } label: { Label("Delete all data on this iPhone", systemImage: "trash") }
+                        .accessibilityIdentifier("more.erase")
+                case .sample:
+                    Button { Task { await store.signOut() } } label: { Label("Exit sample data", systemImage: "rectangle.portrait.and.arrow.right") }
+                        .accessibilityIdentifier("more.signout")
+                default:
+                    Button(role: .destructive) { confirmSignOut = true } label: { Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right") }
+                        .accessibilityIdentifier("more.signout")
+                }
+            } footer: {
+                if store.mode == .local {
+                    Text("Your calendar is stored only on this iPhone. Deleting removes every event and calendar permanently.")
+                } else if store.mode == .sample {
+                    Text("Sample data is built into the app. Changes are not saved.")
+                }
             }
             .listRowBackground(Theme.bg2)
         }
         .midnight()
         .navigationTitle("More")
-        .confirmationDialog("Sign out of Chronos on this iPhone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { Task { await store.signOut() } }
+        .confirmationDialog(Text(store.mode == .local ? LocalizedStringKey("Leave? Your calendar stays on this iPhone.") : LocalizedStringKey("Sign out of Chronos on this iPhone?")),
+                            isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button(store.mode == .local ? LocalizedStringKey("Leave") : LocalizedStringKey("Sign out"), role: .destructive) { Task { await store.signOut() } }
+        }
+        .confirmationDialog("Delete every event and calendar on this iPhone? This can't be undone.", isPresented: $confirmErase, titleVisibility: .visible) {
+            Button("Delete all data", role: .destructive) { Task { await store.eraseLocalData() } }
+                .accessibilityIdentifier("more.erase.confirm")
         }
     }
 }
@@ -89,6 +126,7 @@ struct SourcesView: View {
 
     var body: some View {
         List {
+            if store.hasServerFeatures {
             Section {
                 HStack(spacing: 12) {
                     SourceBadge(key: "google")
@@ -114,6 +152,7 @@ struct SourcesView: View {
                 Text("Chronos keeps a two-way sync with Google: changes here go to Google within seconds, and Google changes come back.")
             }
             .listRowBackground(Theme.bg2)
+            }
 
             Section {
                 ForEach(store.calendars) { c in
@@ -125,7 +164,7 @@ struct SourcesView: View {
                             Spacer()
                             if c.googleLinked == true { SourceBadge(key: "google") }
                         }
-                        if c.googleLinked != true {
+                        if c.googleLinked != true && store.hasServerFeatures {
                             Picker("Mirror to Google", selection: Binding(get: { c.mirrorToGoogle ?? "off" }, set: { v in Task { await setMirror(c, v) } })) {
                                 Text("Off").tag("off")
                                 Text("Busy only").tag("busy")
@@ -141,7 +180,7 @@ struct SourcesView: View {
             if let error { Section { Text(error).foregroundStyle(Theme.danger).font(.footnote) }.listRowBackground(Theme.bg2) }
         }
         .midnight()
-        .navigationTitle("Sources & sync")
+        .navigationTitle(store.hasServerFeatures ? LocalizedStringKey("Sources & sync") : LocalizedStringKey("Calendars"))
         .refreshable { await store.loadMeta() }
         .task { await store.loadMeta() }
     }
@@ -338,6 +377,7 @@ struct SettingsView: View {
             } header: { SectionLabel(text: "Notifications") }
             .listRowBackground(Theme.bg2)
 
+            if store.hasServerFeatures {
             Section {
                 TextField("Home location (for travel time)", text: $home)
                     .onSubmit { Task { await saveHome() } }
@@ -354,13 +394,18 @@ struct SettingsView: View {
                 Text("Preference windows are edited on the web.")
             }
             .listRowBackground(Theme.bg2)
+            }
 
             Section {
                 Button { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } } label: {
                     LabeledContent("Language", value: Locale.current.localizedString(forLanguageCode: Locale.current.language.languageCode?.identifier ?? "en") ?? "")
                 }
                 if let tz = settings?.timeZone { LabeledContent("Time zone", value: tz) }
-                LabeledContent("Server", value: Config.baseURL.host ?? "")
+                switch store.mode {
+                case .local: LabeledContent("Data", value: L("On this iPhone"))
+                case .sample: LabeledContent("Data", value: L("Sample data"))
+                default: LabeledContent("Server", value: Config.baseURL.host ?? "")
+                }
                 LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
             } header: { SectionLabel(text: "App") }
             .listRowBackground(Theme.bg2)

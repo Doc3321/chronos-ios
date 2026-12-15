@@ -1,24 +1,7 @@
 import Foundation
 
-/// Answers every /ui-api request from built-in demo data when the app runs with `-demo` (UI tests,
-/// screenshots). Times are relative to "now", so screenshots always look like a live day.
-final class DemoURLProtocol: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
-
-    override func startLoading() {
-        let path = request.url?.path ?? ""
-        let query = request.url?.query ?? ""
-        let method = request.httpMethod ?? "GET"
-        let (status, body) = DemoData.answer(method: method, path: path, query: query)
-        let res = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-        client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: body)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-}
-
+/// Built-in sample data ("Explore with sample data", UI tests, screenshots). Answers /ui-api requests through
+/// OfflineURLProtocol. Times are relative to "now", so screenshots always look like a live day.
 enum DemoData {
     static func iso(_ d: Date) -> String { ISO.string(d) }
 

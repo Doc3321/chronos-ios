@@ -8,6 +8,7 @@ struct EventDetailView: View {
     let event: CEvent
     @State private var editing: CEvent?
     @State private var confirmDelete = false
+    @State private var confirmDeleteSeries = false
     @State private var busy = false
     @State private var error: String?
 
@@ -73,6 +74,13 @@ struct EventDetailView: View {
                         .accessibilityIdentifier("event.edit")
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
                         .disabled(busy)
+                } else if e.isOccurrence, !store.hasServerFeatures, let sid = e.seriesId {
+                    // On this iPhone a repeating event is edited or deleted as a whole series.
+                    Button { Task { await editSeries(sid) } } label: { Label("Edit the series", systemImage: "pencil") }
+                        .disabled(busy)
+                        .accessibilityIdentifier("event.editSeries")
+                    Button(role: .destructive) { confirmDeleteSeries = true } label: { Label("Delete the series", systemImage: "trash") }
+                        .disabled(busy)
                 } else if e.isOccurrence {
                     Text("Recurring occurrences are read-only here. Edit the series in Google Calendar.")
                         .font(.footnote).foregroundStyle(Theme.ink3)
@@ -88,6 +96,9 @@ struct EventDetailView: View {
         .sheet(item: $editing) { ev in EventEditor(editing: ev) }
         .confirmationDialog("Delete this event?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await delete() } }
+        }
+        .confirmationDialog("Delete every occurrence of this event?", isPresented: $confirmDeleteSeries, titleVisibility: .visible) {
+            Button("Delete the series", role: .destructive) { Task { await deleteSeries() } }
         }
     }
 
@@ -117,6 +128,21 @@ struct EventDetailView: View {
         busy = true; defer { busy = false }
         do {
             try await store.delete(event.id)
+            store.toast = .init(text: L("Event deleted"))
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func editSeries(_ id: String) async {
+        busy = true; defer { busy = false }
+        do { editing = try await store.api.get("/ui-api/events/\(enc(id))", as: CEvent.self) } catch { self.error = error.localizedDescription }
+    }
+
+    private func deleteSeries() async {
+        guard let sid = current.seriesId else { return }
+        busy = true; defer { busy = false }
+        do {
+            try await store.delete(sid)
             store.toast = .init(text: L("Event deleted"))
             dismiss()
         } catch { self.error = error.localizedDescription }

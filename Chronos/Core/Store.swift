@@ -11,11 +11,23 @@ final class Store {
     enum Phase: Equatable { case signedOut, signedIn }
 
     var phase: Phase = Store.initialPhase
+    /// Where the data comes from (on this iPhone, sample data, or a server). nil = the welcome screen.
+    private(set) var mode: AppMode? = Mode.current
 
     private static var initialPhase: Phase {
-        if Config.demo { return ProcessInfo.processInfo.environment["CHRONOS_SIGNED_OUT"] == "1" ? .signedOut : .signedIn }
-        return SessionVault.shared.hasSession ? .signedIn : .signedOut
+        if Config.demo && ProcessInfo.processInfo.environment["CHRONOS_RESET"] == "1" { LocalBackend.shared.eraseAll() }
+        if Config.demo && ProcessInfo.processInfo.environment["CHRONOS_SEED_LOCAL"] == "1" { LocalBackend.shared.seedForScreenshots(DemoData.events) }
+        // Builds before modes existed kept only a session: that is server mode.
+        if Mode.current == nil && !Config.demo && SessionVault.shared.hasSession { Mode.current = .server }
+        switch Mode.current {
+        case .local, .sample: return .signedIn
+        case .server: return Config.demo || SessionVault.shared.hasSession ? .signedIn : .signedOut
+        case nil: return .signedOut
+        }
     }
+
+    /// Server-only screens (Inbox, Plan, insights, booking links, sync, connected apps) are hidden on this iPhone.
+    var hasServerFeatures: Bool { mode != .local }
     var calendars: [CCalendar] = []
     var sync: SyncStatus?
     var pending: [CChangeSet] = []
@@ -43,17 +55,43 @@ final class Store {
     // MARK: session
 
     func signIn(username: String, password: String, remember: Bool) async throws {
+        Mode.current = nil
         try await api.signIn(username: username, password: password, remember: remember)
-        phase = .signedIn
+        enter(.server)
         await refreshAll()
     }
 
+    /// "Use on this iPhone" or "Explore with sample data": no account, nothing leaves the device.
+    func start(_ m: AppMode) async {
+        guard m != .server else { return }
+        enter(m)
+        await refreshAll()
+    }
+
+    private func enter(_ m: AppMode) {
+        Mode.current = m
+        mode = m
+        ranges = [:]; version += 1
+        phase = .signedIn
+    }
+
+    /// Back to the welcome screen. Server: signs out. On this iPhone: the calendar stays on the device.
     func signOut() async {
-        await api.signOut()
+        if mode == .server { await api.signOut() }
+        handleSignedOut()
+    }
+
+    /// "Delete all data on this iPhone": the local calendar, reminders, widget and settings of this app.
+    func eraseLocalData() async {
+        LocalBackend.shared.eraseAll()
+        Reminders.clearAll()
         handleSignedOut()
     }
 
     func handleSignedOut() {
+        if mode == .server { SessionVault.shared.clear() }
+        Mode.current = nil
+        mode = nil
         phase = .signedOut
         ranges = [:]; calendars = []; pending = []; recentApplied = []; brief = nil; sync = nil
         version += 1
@@ -164,7 +202,7 @@ final class Store {
 
     func update(_ id: String, patch: [String: Any]) async throws -> CEvent {
         let saved = try await api.call("PATCH", "/ui-api/events/\(enc(id))", body: patch, as: CEvent.self)
-        upsertLocal(saved)
+        if saved.rrule != nil { await reloadRanges() } else { upsertLocal(saved) }
         afterRefresh()
         return saved
     }
@@ -172,6 +210,8 @@ final class Store {
     func delete(_ id: String) async throws {
         try await api.callVoid("DELETE", "/ui-api/events/\(enc(id))")
         removeLocal(id)
+        // A deleted series takes its expanded occurrences with it.
+        if ranges.values.contains(where: { $0.events.contains { $0.seriesId == id } }) { await reloadRanges() }
         afterRefresh()
     }
 
