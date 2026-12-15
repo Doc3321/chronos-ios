@@ -54,6 +54,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.chronos
+        TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   ChronosWidgets:
@@ -78,6 +79,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doc3321.chronos.widgets
+        TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
   ChronosTests:
     type: bundle.unit-test
